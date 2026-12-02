@@ -7,6 +7,7 @@ import LienCoverage from './LienCoverage';
 import WhatIsLive from './WhatIsLive';
 import type { liveCoverage } from '@/lib/lien-search';
 import { LIEN_SEARCH_PRICE, LIEN_SEARCH_TURNAROUND } from '@/lib/lien-search-config';
+import { startCheckout } from '@/lib/orders';
 
 
 
@@ -66,6 +67,20 @@ export default function LienSearchClient({ coverage }: { coverage: ReturnType<ty
     e.preventDefault();
     if (!r) return;
     setSent('sending');
+    // Pay online when Stripe is on. If not, the order goes to the office by email.
+    const paid = await startCheckout({
+      product: 'lien_search',
+      name: order.name,
+      company: order.company,
+      email: order.email,
+      phone: order.phone,
+      closing: order.closing,
+      address: r.address,
+      folio: r.folio,
+      county: r.county,
+      returnPath: `/lien-search?folio=${encodeURIComponent(r.folio)}&county=${encodeURIComponent(r.county)}`,
+    });
+    if (paid) return;
     const summary = r.sections.map((s) => `${s.title}: ${s.state === 'found' ? s.summary : s.state}`).join(' | ');
     try {
       const res = await fetch('/api/lead', {
@@ -215,7 +230,7 @@ export default function LienSearchClient({ coverage }: { coverage: ReturnType<ty
                       </label>
                     ))}
                     <button type="submit" disabled={sent === 'sending'} className="mt-1 rounded-full bg-[#d9b46a] px-5 py-2.5 text-sm font-bold text-[#0b1730] hover:bg-[#e6c587] disabled:opacity-60">
-                      {sent === 'sending' ? 'Sending…' : `Order full search, ${LIEN_SEARCH_PRICE}`}
+                      {sent === 'sending' ? 'Opening checkout…' : `Order full search, ${LIEN_SEARCH_PRICE}`}
                     </button>
                     {sent === 'error' && <div className="text-xs text-red-200">Could not send. Please call 305-393-0690.</div>}
                   </form>

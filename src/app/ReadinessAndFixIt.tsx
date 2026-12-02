@@ -6,6 +6,7 @@ import { computeReadiness, type Tone } from '@/lib/readiness';
 import { PACKET_PRICE_NOTE, buildFixIts, buildInsurancePacket } from '@/lib/fix-it';
 import { bandSummaryFor, personaCopy, type Persona } from '@/lib/persona';
 import { TIERS, VERIFIED_MONTHS } from '@/lib/verified-checks';
+import { startCheckout } from '@/lib/orders';
 
 const BAR: Record<Tone, string> = { red: 'bg-red-600', amber: 'bg-amber-500', green: 'bg-emerald-600', grey: 'bg-slate-400' };
 const TXT: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-slate-600' };
@@ -66,7 +67,24 @@ export default function ReadinessAndFixIt({
   const fixes = buildFixIts(report, rd, findingsCount);
   const packet = buildInsurancePacket(report, rd).filter((p) => p.status !== 'ok');
   const [copied, setCopied] = useState(false);
+  const [paying, setPaying] = useState<'instant' | 'premium' | null>(null);
   const rec = report.record;
+
+  // Pay online when Stripe is switched on; otherwise fall back to the quote form.
+  async function buyTier(t: 'instant' | 'premium') {
+    const topic = `${TIERS[t].name} record (${TIERS[t].price})`;
+    if (!rec) return requestQuote(topic);
+    setPaying(t);
+    const ok = await startCheckout({
+      product: t === 'premium' ? 'verified' : 'checked',
+      record: rec.token,
+      returnPath: window.location.pathname + window.location.search,
+    });
+    if (!ok) {
+      setPaying(null);
+      requestQuote(topic);
+    }
+  }
 
   async function copyLink() {
     if (!rec) return;
@@ -146,10 +164,11 @@ export default function ReadinessAndFixIt({
                 <div className="mt-auto pt-4">
                   <button
                     type="button"
-                    onClick={() => requestQuote(`${TIERS[t].name} record (${TIERS[t].price})`)}
-                    className={`rounded-full bg-white px-5 py-2 text-sm font-semibold shadow-sm hover:bg-white/90 ${t === 'premium' ? 'text-[#065f46]' : 'text-[#075985]'}`}
+                    onClick={() => buyTier(t)}
+                    disabled={paying !== null}
+                    className={`rounded-full bg-white px-5 py-2 text-sm font-semibold shadow-sm hover:bg-white/90 disabled:opacity-60 ${t === 'premium' ? 'text-[#065f46]' : 'text-[#075985]'}`}
                   >
-                    {t === 'premium' ? 'Get verified' : 'Get checked'}
+                    {paying === t ? 'Opening checkout…' : t === 'premium' ? `Get verified, ${TIERS[t].price}` : `Get checked, ${TIERS[t].price}`}
                   </button>
                 </div>
               </div>
