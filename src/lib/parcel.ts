@@ -19,6 +19,7 @@
 
 import { unstable_cache } from 'next/cache';
 import type { ParcelRing } from './types';
+import { monroeFetch } from './monroe-fetch';
 
 export interface ParcelPolygonResult {
   polygon: ParcelRing;
@@ -73,7 +74,8 @@ const cachedEsriQuery = unstable_cache(
     u.searchParams.set('f', 'json');
     u.searchParams.set('resultRecordCount', '1');
     // 15s timeout via race (MDC ArcGIS can take 8-12s under load).
-    const fetchPromise = fetch(u.toString());
+    const href = u.toString();
+    const fetchPromise = href.includes('monroecounty-fl.gov') ? monroeFetch(href) : fetch(href);
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error(`${sourceLabel} timeout`)), 15000),
     );
@@ -129,7 +131,9 @@ const COUNTY_ENDPOINTS: Record<string, EsriQueryOpts> = {
     sourceLabel: 'Palm Beach County GIS parcel layer',
   },
   'monroe': {
-    baseUrl: 'https://services1.arcgis.com/dJ5bRKvwuEhZ8DtR/arcgis/rest/services/Monroe_Parcels/FeatureServer/0',
+    // Live public parcel map (verified Dec 2026). The previous ArcGIS Online
+    // URL returned "Invalid URL", so Monroe outlines fell through to a box.
+    baseUrl: 'https://mcgis4.monroecounty-fl.gov/public/rest/services/Parcels/MapServer/0',
     sourceLabel: 'Monroe County GIS parcel layer',
   },
   'orange': {

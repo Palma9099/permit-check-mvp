@@ -23,6 +23,7 @@ import { emptyResult } from './types';
 import type { CountyDirectoryEntry } from './portals';
 import { parcelByPoint } from './statewide-cadastral';
 import { fetchCountyProperty } from './county-property';
+import { addressesMatch } from '../address-match';
 
 export function buildStatewideAdapter(
   dir: CountyDirectoryEntry,
@@ -37,12 +38,35 @@ export function buildStatewideAdapter(
     slug: dir.slug,
     name: dir.name,
     tier: 'A',
-    async run({ lat, lng }): Promise<AdapterResult> {
+    async run({ lat, lng, typedAddress, address }): Promise<AdapterResult> {
       // Try the county's own fast hosted parcel layer first; fall back to the
       // slow/flaky FDOR statewide layer only when a county has no fast source.
       let parcel = await fetchCountyProperty(dir.slug, lat, lng);
       if (!parcel || !parcel.parcelId) {
         parcel = await parcelByPoint(lat, lng);
+      }
+
+      const typed = (typedAddress || address || '').trim();
+      if (parcel?.siteAddress && typed && /^\s*\d/.test(typed) && !addressesMatch(typed, parcel.siteAddress)) {
+        return emptyResult(
+          [
+            `FL DOR statewide certified tax roll / county parcel layer`,
+            ...portalLines,
+          ],
+          [
+            `We couldn't confirm this property. The closest parcel record is "${parcel.siteAddress}", which is not the address searched ("${typed}"). No report is issued for a different property.`,
+            ...guidance,
+          ],
+        );
+      }
+      if (parcel?.parcelId && typed && /^\s*\d/.test(typed) && !parcel.siteAddress) {
+        return emptyResult(
+          [`FL DOR statewide certified tax roll / county parcel layer`, ...portalLines],
+          [
+            `We couldn't confirm this property. A parcel was found near the mapped point, but it has no site address to match against "${typed}".`,
+            ...guidance,
+          ],
+        );
       }
 
       const permitNote =

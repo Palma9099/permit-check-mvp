@@ -6,10 +6,10 @@
 export type Tier = 'instant' | 'premium';
 export const TIERS: Record<Tier, { name: string; seal: string; price: string; blurb: string }> = {
   instant: {
-    name: 'Palma Checked',
+    name: 'Buyer Report',
     seal: 'CHECKED',
-    price: '$5.99',
-    blurb: 'Instant, dated summary of what the public records show.',
+    price: '$29',
+    blurb: 'Full permit list with open, expired and closed status, inspections, code cases, aerial flags, and a plain-English fix path.',
   },
   premium: {
     name: 'Palma Verified',

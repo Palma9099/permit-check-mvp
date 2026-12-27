@@ -27,14 +27,16 @@ import type {
   UserUploadedThen,
 } from './types';
 import { geocode, reverseCounty, type GeocodeResult } from './geocode';
+import { addressesMatch } from './address-match';
 import { municipalityFinding } from './lien-providers/municipality';
 import { parcelByFolio } from './counties/statewide-cadastral';
+import { monroeParcelByRechar } from './counties/monroe-parcels';
+import { compactFolio, folioAtPoint, lotCenterByFolio, paByFolio } from './miami-dade-raw';
 import { getCountyAdapter, toCountyInfo } from './counties';
 import { bestPropertyAppraiserLink } from './counties/pa-links';
 import { fetchMunicipalPermits } from './counties/municipal-permits';
 import { FL_COUNTY_DIRECTORY } from './counties/portals';
 import { fetchParcelPolygon, polygonCentroid, interiorPoint } from './parcel';
-import { compactFolio, folioAtPoint, lotCenterByFolio } from './miami-dade-raw';
 import {
   buildSubjectSatelliteUrl,
   buildContextSatelliteUrl,
@@ -101,8 +103,19 @@ export function buildFlags(
         const py = Number(p.issueDate.slice(0, 4));
         return Math.abs(py - y) <= 2;
       });
+      // A later permit for the same kind of work (a 2026 fence permit after a
+      // 2013 fence extra-feature) is a match, not a gap.
+      const laterSameWork = items.every((f) => {
+        const kind = /fence/i.test(f.description) ? /fence/i
+          : /pool/i.test(f.description) ? /pool/i
+          : /roof/i.test(f.description) ? /roof/i
+          : null;
+        if (!kind) return false;
+        return permits.some((p) => kind.test(`${p.appType ?? ''} ${p.scope ?? ''}`));
+      });
       // Before the online records start, a missing permit proves nothing.
       if (matching.length === 0 && knownFrom && y + 2 < knownFrom) continue;
+      if (matching.length === 0 && laterSameWork) continue;
       if (matching.length === 0) {
         // Reduce false positives: a single dated feature with no permit is only
         // MEDIUM confidence - it can reflect a paper/microfilm permit that was
@@ -167,6 +180,27 @@ export function buildFlags(
     });
   }
 
+  const ownerPulled = permits.filter((p) => /^owner$/i.test((p.contractor ?? '').trim()));
+  if (ownerPulled.length > 0) {
+    weak.push({
+      severity: 'weak',
+      title: 'Owner-builder / self-permitted work',
+      detail: `${ownerPulled.length} permit(s) list the contractor as OWNER (${ownerPulled.map((p) => p.permitNumber).filter(Boolean).join(', ')}). That is an owner-pulled permit, not a licensed contractor job. Ask for the inspection record and who did the work.`,
+    });
+  }
+
+  for (const p of permits) {
+    if (!/legaliz/i.test(`${p.appType ?? ''} ${p.scope ?? ''}`)) continue;
+    const open = codeEnf.open[0];
+    weak.push({
+      severity: 'weak',
+      title: `Legalization permit ${p.permitNumber ?? ''}`.trim(),
+      detail: open
+        ? `Permit ${p.permitNumber} is a legalization permit and may address open case ${open.caseNumber}. Confirm with the county that the case is closed by this permit.`
+        : `Permit ${p.permitNumber} is a legalization permit. Confirm the work it covers was inspected and closed.`,
+    });
+  }
+
   return { strong, medium, weak };
 }
 
@@ -178,9 +212,12 @@ export function buildConfidence(
   neighborCount: number | null,
   countyTier: 'A' | 'B',
   countyName: string,
+  opts: { permitsChecked?: boolean; codeChecked?: boolean } = {},
 ): DiagnosticReport['confidenceAssessment'] {
   const dataGrade = countyTier === 'A' && adapterFound ? 'high' : 'low';
   const tierBNote = countyTier === 'B';
+  const permitsChecked = opts.permitsChecked ?? countyTier === 'A';
+  const codeChecked = opts.codeChecked ?? false;
   return [
     {
       topic: 'Property basics (owner, address, year built, size)',
@@ -193,18 +230,18 @@ export function buildConfidence(
     },
     {
       topic: 'Permit record',
-      grade: dataGrade,
-      note: tierBNote
-        ? `No automated permit lookup for ${countyName} yet. Use the Building Dept portal link to verify permit history manually.`
+      grade: permitsChecked ? dataGrade : 'low',
+      note: !permitsChecked
+        ? `Permit records were not checked for ${countyName} on this run. Use the Building Dept portal link to verify.`
         : permitCount === 0
           ? 'Zero permits retrieved from the county permit dataset. High confidence that nothing is in the digital system; does NOT rule out paper archives.'
           : `${permitCount} permits retrieved from the live county endpoint.`,
     },
     {
       topic: 'Code enforcement',
-      grade: tierBNote ? 'low' : 'high',
-      note: tierBNote
-        ? `No automated code-enforcement lookup for ${countyName} yet.`
+      grade: codeChecked ? 'high' : 'low',
+      note: !codeChecked
+        ? `Code-enforcement records were not checked for ${countyName} on this run.`
         : codeEnfCount === 0
           ? 'No cases found in the available code-compliance endpoints.'
           : `${codeEnfCount} case(s) retrieved across code-compliance endpoints.`,
@@ -415,6 +452,61 @@ function summarizeBuckets(buckets: Record<number, ExtraFeature[]>, yearBuilt: nu
   return out;
 }
 
+async function resolveFolioSearch(folioInput: string): Promise<GeocodeResult | null> {
+  const blank = {
+    countyDisplay: null,
+    source: 'census' as const,
+    partialMatch: false,
+    locationType: null,
+    inputZip: null,
+    inputCity: null,
+    matchedZip: null,
+    matchedCity: null,
+    confidence: 'high' as const,
+    confidenceReason: null,
+  };
+
+  const monroe = await monroeParcelByRechar(folioInput).catch(() => null);
+  if (monroe?.lat != null && monroe.lng != null) {
+    return {
+      ...blank,
+      lat: monroe.lat,
+      lng: monroe.lng,
+      formattedAddress: [monroe.location, monroe.keyName].filter(Boolean).join(', ') || `Parcel ${monroe.rechar}`,
+      county: 'monroe',
+    };
+  }
+
+  const digits = folioInput.replace(/\D+/g, '');
+  if (digits.length === 13) {
+    const folio = compactFolio(digits);
+    const [pa, center] = await Promise.all([
+      paByFolio(folio).catch(() => null),
+      lotCenterByFolio(folio).catch(() => null),
+    ]);
+    if (pa && center) {
+      const site = pa?.SiteAddress?.[0]?.Address ?? `Folio ${folio}`;
+      return {
+        ...blank,
+        lat: center.lat,
+        lng: center.lng,
+        formattedAddress: String(site),
+        county: 'miami-dade',
+      };
+    }
+  }
+
+  const fr = await parcelByFolio(folioInput);
+  if (!fr) return null;
+  return {
+    ...blank,
+    lat: fr.lat,
+    lng: fr.lng,
+    formattedAddress: fr.parcel.siteAddress ?? `Folio ${folioInput}`,
+    county: fr.parcel.countyKey,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Main entry
 // ---------------------------------------------------------------------------
@@ -436,28 +528,13 @@ export async function runDiagnostic(input: {
   const folioInput = (input.folio ?? '').trim();
   let geo: GeocodeResult;
   if (!rawAddress && folioInput) {
-    const fr = await parcelByFolio(folioInput);
-    if (!fr) {
+    const resolved = await resolveFolioSearch(folioInput);
+    if (!resolved) {
       throw new Error(
-        `Could not locate folio "${folioInput}" in the state parcel roll. Check the number, or search by street address instead.`,
+        `Could not locate folio "${folioInput}". Check the number, or search by street address instead.`,
       );
     }
-    geo = {
-      lat: fr.lat,
-      lng: fr.lng,
-      formattedAddress: fr.parcel.siteAddress ?? `Folio ${folioInput}`,
-      county: fr.parcel.countyKey,
-      countyDisplay: null,
-      source: 'census',
-      partialMatch: false,
-      locationType: null,
-      inputZip: null,
-      inputCity: null,
-      matchedZip: null,
-      matchedCity: null,
-      confidence: 'high',
-      confidenceReason: null,
-    } as GeocodeResult;
+    geo = resolved;
   } else {
     const g = await geocode(rawAddress);
     if (!g) {
@@ -490,6 +567,23 @@ export async function runDiagnostic(input: {
           `No county adapter available for "${countyInfo.name}". Imagery-only diagnostic.`,
         ],
       );
+
+  const typedForMatch = rawAddress || '';
+  if (typedForMatch && /^\s*\d/.test(typedForMatch) && adapterResult.propertyBasics.siteAddress) {
+    if (!addressesMatch(typedForMatch, adapterResult.propertyBasics.siteAddress)) {
+      throw new Error(
+        `We couldn't confirm this property. The closest record is "${adapterResult.propertyBasics.siteAddress}", which is not "${typedForMatch}".`,
+      );
+    }
+  }
+  if (
+    typedForMatch &&
+    adapterResult.notes.some((n) => /couldn't confirm this property|could not confirm a Monroe/i.test(n))
+  ) {
+    throw new Error(
+      `We couldn't confirm this property. Double-check the street address, or enter the county folio number directly.`,
+    );
+  }
 
   // 2b. Municipal permit layer. For counties without a countywide permit feed
   //     (Broward, Palm Beach), pull real permits + code cases from any city that
@@ -549,6 +643,13 @@ export async function runDiagnostic(input: {
     }
   }
   const polygon = await fetchParcelPolygon(geo.lat, geo.lng, countyKey);
+
+  // Same folio must crop the same aerials. The geocoded point moves with the
+  // input string; the parcel interior does not.
+  if (polygon.polygon && !polygon.isFallback) {
+    const inside = interiorPoint(polygon.polygon);
+    if (inside) geo = { ...geo, lat: inside.lat, lng: inside.lng };
+  }
 
   // 3b. Aim point - the canonical "where the camera should look" coord.
   //     Polygon centroid is much closer to the actual building than the
@@ -707,15 +808,15 @@ export async function runDiagnostic(input: {
     historicalAerials.source.startsWith('Miami-Dade') && !input.userThenPhoto
       ? spreadFrames(historicalAerials.allFrames, 6, yearBuilt)
       : null;
+  const aerialYears = [
+    historicalAerials.then?.captureYear,
+    historicalAerials.now?.captureYear,
+    ...(countySeries ? countySeries.map((f) => f.captureYear) : []),
+  ];
   const aerialKey =
     parcelId && !input.userThenPhoto
       ? aiCacheKey('aerial', `${countyKey ?? ''}:${parcelId}`, [
-          ...(countySeries ? countySeries.map((f) => f.itemId) : []),
-          historicalAerials.then?.itemId,
-          historicalAerials.now?.itemId,
-          closeSatUrl,
-          ...streetViewImages.map((s) => s.imageUrl),
-          ...historicalStreetView.sides.flatMap((s: any) => [s?.then?.imageUrl, s?.now?.imageUrl]),
+          ...aerialYears,
           permits.length,
         ])
       : null;
@@ -754,7 +855,7 @@ export async function runDiagnostic(input: {
   // Insurability & roof-age risk. Permits are queried live only for Miami-Dade
   // and any matched municipal source; elsewhere a missing roof permit is unknown,
   // not "original roof".
-  const permitsQueried = countyKey === 'miami-dade' || municipalPermitsQueried;
+  const permitsQueried = countyKey === 'miami-dade' || countyKey === 'monroe' || municipalPermitsQueried;
   const insurance = assessInsurance(
     permits,
     adapterResult.propertyBasics.yearBuilt,
@@ -779,6 +880,10 @@ export async function runDiagnostic(input: {
     adapterResult.neighborPermitTotal,
     countyInfo.tier,
     countyInfo.name,
+    {
+      permitsChecked: permitsQueried,
+      codeChecked: adapterResult.codeCasesChecked === true || cityCodeChecked,
+    },
   );
 
   const nextSteps = buildNextSteps(
@@ -859,9 +964,22 @@ export async function runDiagnostic(input: {
     );
   }
   if (postBuildSummary.length > 0) {
-    bottomLine.push(
-      `The Property Appraiser's own extra-features record lists ${sentenceize(postBuildSummary)} - none of which are matched by a permit on file.`,
-    );
+    const unmatched = postBuildSummary.filter((line) => {
+      if (/fence/i.test(line) && permits.some((p) => /fence/i.test(`${p.appType ?? ''} ${p.scope ?? ''}`))) return false;
+      return true;
+    });
+    if (unmatched.length > 0) {
+      bottomLine.push(
+        `The Property Appraiser's own extra-features record lists ${sentenceize(unmatched)} - none of which are matched by a permit on file.`,
+      );
+    } else {
+      bottomLine.push(
+        `The Property Appraiser's extra-features record lists ${sentenceize(postBuildSummary)}, and a later permit on file covers that work.`,
+      );
+    }
+  }
+  if (permits.some((p) => /^owner$/i.test((p.contractor ?? '').trim()))) {
+    bottomLine.push('One or more permits list the contractor as OWNER (owner-builder / self-permitted).');
   }
   if (codeEnf.open.length > 0) {
     bottomLine.push(`${codeEnf.open.length} OPEN code enforcement case(s) against this parcel. Resolve before closing.`);

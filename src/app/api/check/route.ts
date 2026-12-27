@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { runDiagnostic } from '@/lib/orchestrator';
+import { saveCheckLead } from '@/lib/leads';
+import { buildCheckSummary } from '@/lib/check-summary';
 import type { UserUploadedThen } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -58,7 +60,9 @@ export async function POST(req: NextRequest) {
       folio: body.folio,
       userThenPhoto,
     });
-    return NextResponse.json(report);
+    const checkId = await saveCheckLead({ report, unlocked: false });
+    report.checkId = checkId;
+    return NextResponse.json({ ...report, summary: buildCheckSummary(report), locked: true });
   } catch (err: any) {
     // Log the real error server-side for debugging; never leak stack traces or
     // internal messages to the client.
@@ -68,6 +72,16 @@ export async function POST(req: NextRequest) {
     // Distinguish "we couldn't locate this property" (a user-actionable 422)
     // from an actual server fault (500). Geocode returning nothing is by far
     // the most common cause and shouldn't read like the app broke.
+    const looksLikeUnconfirmed = /couldn't confirm this property/i.test(raw);
+    if (looksLikeUnconfirmed) {
+      return NextResponse.json(
+        {
+          error:
+            "We couldn't confirm this property. The closest record is a different address, so no report was issued. Double-check the street address, or enter the county folio number directly.",
+        },
+        { status: 422 },
+      );
+    }
     const looksLikeNotFound =
       /geocode|could not (?:locate|find|determine)|no results|not found|address/i.test(raw);
     if (looksLikeNotFound) {

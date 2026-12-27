@@ -306,6 +306,17 @@ export async function inspectionsByAddress(addressFragment: string): Promise<num
   return rows.length;
 }
 
+/** Count inspections by permit number. Address LIKE misses county rows that
+ *  store double spaces ("13417  SW  260  LN"), which published a 0 count
+ *  while a FINAL inspection sat on permit 2027017089. */
+export async function inspectionsByPermits(permitNumbers: string[]): Promise<number> {
+  const nums = Array.from(new Set(permitNumbers.map((n) => n.replace(/\D+/g, '')).filter(Boolean)));
+  if (nums.length === 0) return 0;
+  const where = nums.map((n) => `permit_number=${n}`).join(' OR ');
+  const rows = await arcgisQuery('inspectionsData', where, 'permit_number,inspection_description,disp_description,date');
+  return rows.length;
+}
+
 export async function neighborPermits(folio: string): Promise<{
   total: number;
   byAddress: Array<{ address: string; count: number }>;

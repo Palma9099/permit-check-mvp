@@ -43,12 +43,13 @@ export interface PermitHealth {
   inspectedNoCloseout: number; // inspected but no close-out date on record
   noInspection: number;       // issued, but no inspection on record
   expired: number;            // expired without a final inspection (county GIS permit layer)
+  open: number;               // still open (not closed out)
   items: Array<{
     permitNumber: string | null;
     appType: string | null;
     issueDate: string | null;
     status: string | null;
-    bucket: 'closedOut' | 'inspected' | 'noInspection' | 'expired';
+    bucket: 'closedOut' | 'inspected' | 'noInspection' | 'expired' | 'open';
     ageYears: number | null;
   }>;
 }
@@ -149,15 +150,16 @@ function taxFrom(pa: any): TaxImpact | null {
   };
 }
 
-function bucketOf(status: string | null): 'closedOut' | 'inspected' | 'noInspection' | 'expired' {
+function bucketOf(status: string | null): 'closedOut' | 'inspected' | 'noInspection' | 'expired' | 'open' {
   const s = (status ?? '').toLowerCase();
   if (s.startsWith('closed out')) return 'closedOut';
   if (s.startsWith('expired')) return 'expired';
+  if (s.startsWith('open')) return 'open';
   if (s.startsWith('inspected') || s.startsWith('open, last inspection')) return 'inspected';
   return 'noInspection';
 }
 
-const BUCKET_ORDER = ['expired', 'noInspection', 'inspected', 'closedOut'];
+const BUCKET_ORDER = ['expired', 'open', 'noInspection', 'inspected', 'closedOut'];
 
 function permitHealthFrom(permits: Permit[]): PermitHealth | null {
   if (!permits.length) return null;
@@ -179,6 +181,7 @@ function permitHealthFrom(permits: Permit[]): PermitHealth | null {
     inspectedNoCloseout: count('inspected'),
     noInspection: count('noInspection'),
     expired: count('expired'),
+    open: count('open'),
     // Problems first, so the short list on the card shows what needs action.
     items: [...items].sort((a, b) => BUCKET_ORDER.indexOf(a.bucket) - BUCKET_ORDER.indexOf(b.bucket)).slice(0, 8),
   };

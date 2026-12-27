@@ -10,9 +10,13 @@ import { useEffect, useRef, useState } from 'react';
 export default function LeadCapture({
   address,
   summary,
+  report,
+  role,
 }: {
   address?: string | null;
   summary?: string | null;
+  report?: unknown;
+  role?: string | null;
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -57,6 +61,8 @@ export default function LeadCapture({
           address: address ?? '',
           message: message.trim(),
           summary: summary ?? '',
+          report: report ?? undefined,
+          role: role ?? undefined,
         }),
       });
       if (res.ok) {

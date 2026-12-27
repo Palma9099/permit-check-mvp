@@ -96,14 +96,19 @@ export function computeReadiness(r: DiagnosticReport): Readiness {
   // The AI check can flag one more or one fewer item from run to run, so the
   // score reacts to whether anything was flagged, not to how many items.
   const aerialPenalty = flagged >= 4 ? aerialMax : flagged >= 1 ? 8 : 0;
+  // Aerial AI can swing a score. Only count it when the comparison actually
+  // ran AND produced observations the report can show. A silent AI result
+  // must not change the number.
+  const aerialShown = !!(vc?.performed && Array.isArray(vc.observations) && vc.observations.length > 0);
+  const aerialPenaltyShown = aerialShown ? aerialPenalty : 0;
   factors.push({
     key: 'aerial',
     label: 'Aerial changes',
-    penalty: aerialPenalty,
+    penalty: aerialPenaltyShown,
     max: aerialMax,
-    tone: toneFor(aerialPenalty, aerialMax),
-    reason: !vc?.performed
-      ? 'Older aerial photos were not available to compare.'
+    tone: aerialShown ? toneFor(aerialPenaltyShown, aerialMax) : 'grey',
+    reason: !aerialShown
+      ? 'Aerial comparison was not shown for this run, so it is not counted in the score.'
       : flagged
       ? 'Changes seen between older and newer aerials. Confirm whether permits exist.'
       : 'Older and newer aerials look alike.',
@@ -131,7 +136,9 @@ export function computeReadiness(r: DiagnosticReport): Readiness {
   const codeMax = 10;
   const open = r.codeEnforcement?.openCount ?? 0;
   const liens = r.liens?.lines.length ?? 0;
+  const codeChecked = r.codeEnforcement?.countyCodeChecked === true || r.codeEnforcement?.cityCodeChecked === true;
   const codePenalty = open > 0 || liens > 0 ? 10 : 0;
+  void codeChecked;
   const parts = [
     liens > 0 ? `${liens} lien${liens > 1 ? 's' : ''} or unpaid county fine${liens > 1 ? 's' : ''}` : '',
     open > 0 ? `${open} open county code case${open > 1 ? 's' : ''}` : '',
@@ -144,8 +151,12 @@ export function computeReadiness(r: DiagnosticReport): Readiness {
     tone: toneFor(codePenalty, codeMax),
     reason: parts.length
       ? `${parts.join(' and ')}. ${liens > 0 ? 'Liens must be paid and released before a clean closing.' : 'Fines and liens can pass to a new owner.'}`
+      : r.codeEnforcement?.countyCodeChecked !== true && r.codeEnforcement?.cityCodeChecked !== true
+      ? 'Code cases were not checked for this run, so this is not a clear result.'
       : r.liens && !r.liens.checked
       ? 'No open code cases. County lien records did not answer this time; run the lien search to confirm.'
+      : !r.liens
+      ? 'No open code cases. Recorded liens were not checked for this county.'
       : 'No open code cases or recorded liens.',
   });
 

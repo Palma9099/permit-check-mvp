@@ -8,6 +8,7 @@
 import type { CountyAdapter } from './types';
 import type { CountyInfo } from '../types';
 import { miamiDadeAdapter } from './miami-dade-adapter';
+import { monroeAdapter } from './monroe-adapter';
 import { buildFallbackAdapter } from './fallback';
 import { buildEnhancedLinksAdapter } from './enhanced-links-adapter';
 import { buildStatewideAdapter } from './statewide-adapter';
@@ -31,7 +32,6 @@ const STATEWIDE_TIER_A: string[] = [
   'lee',           // FDOR 46
   'polk',          // FDOR 63
   'brevard',       // FDOR 15
-  'monroe',        // FDOR 54
 ];
 
 // Per-county records guidance folded into the report notes so the reader knows
@@ -82,6 +82,7 @@ const STATEWIDE_GUIDANCE: Record<string, string[]> = {
 
 const TIER_A_ADAPTERS: Record<string, CountyAdapter> = {
   'miami-dade': miamiDadeAdapter,
+  'monroe': monroeAdapter,
 };
 
 // Register each statewide Tier-A county from the directory.
@@ -126,6 +127,8 @@ export function toCountyInfo(countyKey: string | null): CountyInfo {
         scraperNote: adapter
           ? countyKey === 'miami-dade'
             ? `Live data active for ${dir.name}: property/appraiser records, permits, and code cases.`
+            : countyKey === 'monroe'
+            ? `Live data active for ${dir.name}: parcel records from the county GIS map, and permits from the county public-sector API. County code-case records are not a queryable feed.`
             : `Live property/appraiser records and recent sales active for ${dir.name} (FL DOR certified roll). Permits and code cases are surfaced as county portal links for manual confirmation.`
           : `${dir.name} is on the links-only tier - we surface portal URLs but don't currently pull permit/appraiser data automatically.`,
       };

@@ -303,7 +303,7 @@ describe('Miami-Dade adapter: a refused read is not a count of zero', () => {
     permitLayerByFolio: async () => [],
     neighborPermits: async () => ({ total: 1, byAddress: [{ address: '125 Test St', count: 1 }] }),
     codeEnforcement: async () => ({ open: [], closedPast5: [], failed: [] }),
-    inspectionsByAddress: async () => 1,
+    inspectionsByPermits: async () => 1,
     folioAtPoint: async () => null,
     ...over,
   });
@@ -330,7 +330,7 @@ describe('Miami-Dade adapter: a refused read is not a count of zero', () => {
 
   it('reports the inspection count as unavailable, not zero, when the read was truncated', async () => {
     const res = await run({
-      inspectionsByAddress: async () => { throw new Error('county query returned a partial result'); },
+      inspectionsByPermits: async () => { throw new Error('county query returned a partial result'); },
     });
     expect(res.inspectionCount).toBeNull();
     expect((res.notes ?? []).join(' ')).toMatch(/inspection lookup did not return a complete answer/i);

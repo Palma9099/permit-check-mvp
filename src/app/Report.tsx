@@ -2,6 +2,8 @@
 
 import type { DiagnosticReport, Flag, VisionObservation } from '@/lib/types';
 import LeadCapture from './LeadCapture';
+import UnlockGate from './UnlockGate';
+import PricingTable from './PricingTable';
 import AtAGlance from './AtAGlance';
 import ReadinessAndFixIt, { ScoreBreakdown } from './ReadinessAndFixIt';
 import HomeHero from './HomeHero';
@@ -278,12 +280,18 @@ export default function Report({
   onRoleChange,
   streetHistory = null,
   streetFindings = null,
+  unlocked = false,
+  onUnlocked,
+  onUnlockEmail,
 }: {
   report: DiagnosticReport;
   role?: Persona | null;
   onRoleChange?: (p: Persona) => void;
   streetHistory?: StreetFrame[] | null;
   streetFindings?: { performed: boolean; observations: VisionObservation[] } | null;
+  unlocked?: boolean;
+  onUnlocked?: (report: DiagnosticReport) => void;
+  onUnlockEmail?: (email: string) => void;
 }) {
   const haveStreetHistory = !!streetHistory && streetHistory.length >= 2;
   const pc = personaCopy(role);
@@ -327,7 +335,7 @@ export default function Report({
       <HomeHero report={r} role={role} onRoleChange={onRoleChange} findingsCount={findingsCount} />
 
       <div className="px-6 sm:px-10 py-8 prose-section">
-        <FoundFirst report={r} role={role} streetHistory={streetHistory} streetFindings={streetFindings} />
+        {unlocked && <FoundFirst report={r} role={role} streetHistory={streetHistory} streetFindings={streetFindings} />}
 
         <LiensCard report={r} />
 
@@ -335,7 +343,12 @@ export default function Report({
 
         <ReadinessAndFixIt report={r} role={role} findingsCount={findingsCount ?? 0} />
 
+        {!unlocked && onUnlocked && <UnlockGate report={r} role={role} onUnlocked={onUnlocked} onUnlockEmail={onUnlockEmail} />}
+
+        <PricingTable recordToken={r.record?.token ?? null} address={r.property.siteAddress ?? r.query.address} />
+
         {/* Everything an agent, lender or inspector may want, one tap away. */}
+        {unlocked && (
         <details className="group mt-10 rounded-2xl ring-1 ring-black/10 [&_summary::-webkit-details-marker]:hidden">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-slate-50 px-5 py-4 hover:bg-slate-100">
             <span>
@@ -1000,11 +1013,14 @@ export default function Report({
             </p>
           </div>
         </details>
+        )}
 
         {/* Conversion - in-tool lead capture (emails office@palma.llc) */}
         <section>
           <LeadCapture
             address={r.property.siteAddress ?? r.query.address ?? ''}
+            report={r}
+            role={role}
             summary={[
               r.property.siteAddress || r.query.address,
               `${r.flags.strong.length} strong / ${r.flags.medium.length} medium flag(s)`,
