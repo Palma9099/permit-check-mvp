@@ -8,6 +8,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { DiagnosticReport, UserUploadedThen } from '@/lib/types';
 import type { DeepScanResult } from '@/lib/scan-queue';
 import Report from './Report';
+import PricingTable from './PricingTable';
 
 // Read a File as a base64 data URL, downscaling to a max 1600px long edge
 // (and converting to JPEG quality 0.85) so we don't blow past the API
@@ -49,6 +50,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<DiagnosticReport | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [unlockEmail, setUnlockEmail] = useState('');
 
   // Post-report layout: once a report resolves we collapse the tall entry form
   // to a compact sticky context bar so the report gets the prime real estate.
@@ -363,6 +366,7 @@ export default function HomePage() {
       }
       const data: DiagnosticReport = await res.json();
       setReport(data);
+      setUnlocked(false);
       setEditing(false); // collapse the entry form; the report takes over
     } catch (err: any) {
       // Network-level failures (fetch rejects before a response) get a friendly
@@ -383,12 +387,16 @@ export default function HomePage() {
 
   async function downloadPdf() {
     if (!report) return;
+    if (!unlocked) {
+      setError('Enter your email to unlock the full report and PDF.');
+      return;
+    }
     setDownloading(true);
     try {
       const res = await fetch('/api/check/pdf', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...report, role, streetHistory: (streetHistory ?? []).map((f) => ({ imageUrl: f.imageUrl, label: f.label, date: f.date })), streetFindings: streetFindings?.performed ? streetFindings.observations : [] }),
+        body: JSON.stringify({ ...report, role, unlocked: true, email: unlockEmail, streetHistory: (streetHistory ?? []).map((f) => ({ imageUrl: f.imageUrl, label: f.label, date: f.date })), streetFindings: streetFindings?.performed ? streetFindings.observations : [] }),
       });
       if (!res.ok) {
         const txt = await res.text().catch(() => '');
@@ -502,7 +510,7 @@ export default function HomePage() {
               disabled={downloading}
               className="hidden sm:inline-block shrink-0 px-3 py-1.5 rounded-md bg-ink text-white text-xs font-semibold hover:bg-black transition disabled:opacity-50"
             >
-              {downloading ? 'Building PDF…' : 'Download PDF'}
+              {downloading ? 'Building PDF…' : unlocked ? 'Download PDF' : 'Unlock for PDF'}
             </button>
           </div>
         </div>
@@ -637,9 +645,10 @@ export default function HomePage() {
 
           <div className="sm:col-span-5 flex items-center justify-between gap-3 pt-2">
             <p className="text-xs text-ink-muted">
-              Works for all 67 Florida counties. Live permit scraping active for
-              Miami-Dade; every other county ships portal links + imagery analysis
-              while we wire each scraper up.
+              Live permit records for Miami-Dade and Monroe. Other Florida
+              counties get a property match from the state roll when the site
+              address can be confirmed, plus portal links. We do not claim
+              permit coverage for all 67 counties.
             </p>
             <button
               type="submit"
@@ -650,6 +659,7 @@ export default function HomePage() {
             </button>
           </div>
         </form>
+        <PricingTable />
 
         <a href="/lien-search" className="mt-4 inline-block text-sm font-semibold text-[#1f3864] hover:underline">
           Title company? Run a Miami-Dade lien search →
@@ -766,7 +776,19 @@ export default function HomePage() {
 
       {report && (
         <div className="mt-8">
-          <Report report={report} role={role} onRoleChange={setRole} streetHistory={streetHistory} streetFindings={streetFindings} />
+          <Report
+            report={report}
+            role={role}
+            onRoleChange={setRole}
+            streetHistory={streetHistory}
+            streetFindings={streetFindings}
+            unlocked={unlocked}
+            onUnlocked={(next) => {
+              setReport(next);
+              setUnlocked(true);
+            }}
+            onUnlockEmail={setUnlockEmail}
+          />
         </div>
       )}
 
@@ -787,7 +809,7 @@ export default function HomePage() {
             disabled={downloading}
             className="flex-1 px-3 py-2.5 rounded-md bg-ink text-white text-sm font-semibold disabled:opacity-50"
           >
-            {downloading ? 'Building PDF…' : 'Download PDF'}
+            {downloading ? 'Building PDF…' : unlocked ? 'Download PDF' : 'Unlock for PDF'}
           </button>
         </div>
       )}

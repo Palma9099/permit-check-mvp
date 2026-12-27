@@ -398,4 +398,7 @@ export interface DiagnosticReport {
 
   // ISO timestamp the live sources were pulled (for the freshness stamp).
   sourcesAsOf?: string;
+
+  // Saved check id, used to unlock the full report and PDF by email.
+  checkId?: string | null;
 }

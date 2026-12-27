@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { saveCheckLead } from '@/lib/leads';
+import type { DiagnosticReport } from '@/lib/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,6 +29,8 @@ export async function POST(req: NextRequest) {
     address?: string;
     message?: string;
     summary?: string; // short machine summary of what the tool found (optional)
+    report?: DiagnosticReport;
+    role?: string;
   };
   try {
     body = await req.json();
@@ -48,6 +52,16 @@ export async function POST(req: NextRequest) {
       { error: 'Enter a valid email or a phone number so we can reach you.' },
       { status: 400 },
     );
+  }
+
+  if (body.report?.property) {
+    await saveCheckLead({
+      report: body.report,
+      email: emailValid ? email : null,
+      phone: phone || null,
+      role: clean(body.role, 40) || null,
+      unlocked: true,
+    });
   }
 
   const key = process.env.RESEND_API_KEY;

@@ -135,7 +135,7 @@ export default function HomeHero({
                 className={`flex items-center gap-2 rounded-full ${verified.tier === 'instant' ? 'bg-sky-600 hover:bg-sky-500' : 'bg-emerald-600 hover:bg-emerald-500'} px-3.5 py-1.5 text-sm font-semibold text-white shadow-lg ring-1 ring-white/30`}
               >
                 <span aria-hidden>✓</span>
-                {verified.tier === 'instant' ? 'Palma Checked' : 'Palma Verified'} until {new Date(verified.expiresAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                {verified.tier === 'instant' ? 'Buyer Report' : 'Palma Verified'} until {new Date(verified.expiresAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
               </a>
             </li>
           )}

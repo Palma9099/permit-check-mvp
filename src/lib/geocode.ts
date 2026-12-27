@@ -15,6 +15,7 @@
 // user's ZIP when present, and (b) validate the matched city/ZIP against what
 // the user typed and flag the result low-confidence when they disagree.
 
+import { parseZip } from './address-match';
 import { normalizeCountyKey } from './counties/portals';
 import { fetchWithTimeout } from './net';
 
@@ -37,11 +38,7 @@ export interface GeocodeResult {
   confidenceReason: string | null;   // human-readable reason when confidence is low
 }
 
-/** Pull a 5-digit ZIP out of a free-form string. */
-function parseZip(s: string): string | null {
-  const m = s.match(/\b(\d{5})(?:-\d{4})?\b/);
-  return m ? m[1] : null;
-}
+export { parseZip };
 
 /**
  * Best-effort city extraction from a typed address.

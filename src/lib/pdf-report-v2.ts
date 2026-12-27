@@ -511,9 +511,13 @@ export async function buildPdfV2(
   if (xt?.permitHealth) {
     const h = xt.permitHealth;
     cards.push({
-      tone: h.expired > 0 ? 'red' : h.noInspection > 0 ? 'amber' : 'green',
+      tone: h.expired > 0 ? 'red' : (h.open ?? 0) > 0 || h.noInspection > 0 ? 'amber' : 'green',
       label: 'Permit status',
-      title: h.expired ? `${h.expired} expired without a final` : `${h.closedOut} closed out`,
+      title: h.expired
+        ? `${h.expired} expired without a final`
+        : (h.open ?? 0) > 0
+          ? `${h.open} open, ${h.closedOut} closed out`
+          : `${h.closedOut} closed out`,
       body: h.items[0] ? `${h.items[0].appType ?? 'Permit'} ${h.items[0].issueDate?.slice(0, 4) ?? ''}: ${h.items[0].status ?? ''}` : '',
     });
   }

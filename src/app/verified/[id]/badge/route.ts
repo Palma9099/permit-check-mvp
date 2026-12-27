@@ -26,7 +26,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     : live
     ? `Valid until ${new Date(v.expires_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
     : 'Expired, ask for a new one';
-  const name = v?.tier === 'instant' ? 'Palma Checked' : 'Palma Verified';
+  const name = v?.tier === 'instant' ? 'Buyer Report' : 'Palma Verified';
   const bg = live ? (v?.tier === 'instant' ? '#0369a1' : '#047857') : '#64748b';
   return new Response(badge(name, line, bg), {
     headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=60' },

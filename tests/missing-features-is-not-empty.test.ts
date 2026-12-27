@@ -108,7 +108,7 @@ describe('Miami-Dade adapter: a failed permit LAYER lookup says so', () => {
         permitLayerByFolio: async () => { throw new Error('permit layer: response had no features array'); },
         neighborPermits: async () => ({ total: 0, byAddress: [] }),
         codeEnforcement: async () => ({ open: [], closedPast5: [], failed: [] }),
-        inspectionsByAddress: async () => 0,
+        inspectionsByPermits: async () => 0,
         folioAtPoint: async () => null,
       };
     });

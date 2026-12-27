@@ -38,11 +38,16 @@ function cleanFindings(v: unknown): VisionObservation[] {
 }
 
 export async function POST(req: NextRequest) {
-  let body: Partial<DiagnosticReport> & { address?: string; folio?: string };
+  let body: Partial<DiagnosticReport> & { address?: string; folio?: string; email?: string; unlocked?: boolean };
   try {
     body = await req.json();
   } catch {
     return new Response('Invalid JSON body', { status: 400 });
+  }
+
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+  if (!/.+@.+\..+/.test(email) && body.unlocked !== true) {
+    return new Response('Email is required to download the PDF.', { status: 401 });
   }
 
   // Accept either a full report (UI resubmitting what it already fetched)

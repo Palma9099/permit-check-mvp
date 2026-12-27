@@ -7,9 +7,10 @@ import {
   paByAddress,
   paByFolio,
   permitsByFolio,
-  inspectionsByAddress,
+  inspectionsByPermits,
   neighborPermits,
   codeEnforcement, mergePermits, permitLayerByFolio, folioAtPoint } from '../miami-dade-raw';
+import { mailingMatchesSiteStreet } from '../address-match';
 import type { AdapterResult, CountyAdapter } from './types';
 import { emptyResult } from './types';
 import type { ExtraFeature, Permit, Sale } from '../types';
@@ -135,9 +136,14 @@ function mailingMatchesSite(pa: any): { matches: boolean | null; mail: string | 
   const site = pa?.SiteAddress?.[0]?.Address as string | undefined;
   const mail = pa?.MailingAddress?.Address1 as string | undefined;
   if (!site || !mail) return { matches: null, mail: mail ?? null, site: site ?? null };
-  const s = site.trim().toUpperCase();
-  const m = mail.trim().toUpperCase();
-  return { matches: s === m, mail, site };
+  return { matches: mailingMatchesSiteStreet(mail, site), mail, site };
+}
+
+function ownerNames(pa: any): string | null {
+  const names = (pa?.OwnerInfos ?? [])
+    .map((o: any) => cleanString(o?.Name))
+    .filter(Boolean);
+  return names.length ? names.join(' & ') : null;
 }
 
 const SOURCE_LINES = [
@@ -179,7 +185,7 @@ export const miamiDadeAdapter: CountyAdapter = {
     }
 
     const lookupFailures: string[] = [];
-    const [pa, tablePermits, layerPermits, neighbors, codeEnf, inspectionCount] = await Promise.all([
+    const [pa, tablePermits, layerPermits, neighbors, codeEnf] = await Promise.all([
       paByFolio(folio).catch(() => null),
       // One retry: under load the county service sometimes drops a request, and
       // an empty list would read as "no permits" everywhere downstream.
@@ -210,14 +216,17 @@ export const miamiDadeAdapter: CountyAdapter = {
         return null;
       }),
       codeEnforcement(folio).catch(() => ({ open: [], closedPast5: [], failed: ['all violation sources'] })),
-      inspectionsByAddress(byAddr.candidates[0]?.address ?? address).catch((e) => {
-        console.error('[miami-dade] inspection lookup failed', e);
-        lookupFailures.push('The inspection lookup did not return a complete answer for this run, so the inspection count is reported as unavailable, not as zero.');
-        return null;
-      }),
     ]);
 
     const permits = mergePermits(tablePermits, layerPermits);
+    let inspectionCount: number | null = null;
+    try {
+      inspectionCount = await inspectionsByPermits(permits.map((p) => p.permitNumber).filter((n): n is string => !!n));
+    } catch (e) {
+      console.error('[miami-dade] inspection lookup failed', e);
+      lookupFailures.push('The inspection lookup did not return a complete answer for this run, so the inspection count is reported as unavailable, not as zero.');
+      inspectionCount = null;
+    }
 
     if (!pa) {
       return emptyResult(
@@ -254,7 +263,7 @@ export const miamiDadeAdapter: CountyAdapter = {
         municipality: cleanString(pi.Municipality) || null,
         mailingAddress: mailMatch.mail,
         mailingMatchesSite: mailMatch.matches,
-        owner: cleanString(pa.OwnerInfos?.[0]?.Name) || null,
+        owner: ownerNames(pa),
         subdivision: cleanString(pa.LegalDescription?.[0]?.Description) || null,
         yearBuilt: resolveYearBuilt(pa),
         heatedArea: toNum(pi.BuildingHeatedArea),

@@ -149,7 +149,7 @@ export default function ReadinessAndFixIt({
                     onClick={() => requestQuote(`${TIERS[t].name} record (${TIERS[t].price})`)}
                     className={`rounded-full bg-white px-5 py-2 text-sm font-semibold shadow-sm hover:bg-white/90 ${t === 'premium' ? 'text-[#065f46]' : 'text-[#075985]'}`}
                   >
-                    {t === 'premium' ? 'Get verified' : 'Get checked'}
+                    {t === 'premium' ? 'Get verified' : `Get ${TIERS.instant.name}`}
                   </button>
                 </div>
               </div>

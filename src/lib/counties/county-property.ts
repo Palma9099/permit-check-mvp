@@ -112,6 +112,9 @@ async function resolveParcel(
     const envAnswer = await readLayer(baseUrl, env, 'esriGeometryEnvelope', label);
     fallbackPartial = envAnswer.partial;
     const envBest = pick(envAnswer.rows);
+    // Envelope fallback still fills a miss or a vacant point hit. A neighbour
+    // with a different street is refused later by the address check, so
+    // 1000 Coconut Creek Blvd cannot publish 3501 SW Davie Rd.
     if (envBest && (hasBuilding(envBest) || !chosen)) {
       chosen = envBest;
       chosenPartial = envAnswer.partial;

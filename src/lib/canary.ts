@@ -14,6 +14,10 @@
 import { fetchCountyProperty } from './counties/county-property';
 import { parcelByFolio } from './counties/statewide-cadastral';
 import { miamiDadeAdapter } from './counties/miami-dade-adapter';
+import { monroeAdapter } from './counties/monroe-adapter';
+import { addressesMatch } from './address-match';
+import { buildStatewideAdapter } from './counties/statewide-adapter';
+import { FL_COUNTY_DIRECTORY } from './counties/portals';
 
 export interface CanaryCheck {
   name: string;
@@ -96,10 +100,83 @@ async function checkFdorFolio(): Promise<CanaryCheck> {
 }
 
 // Run every check in parallel. Never throws - individual failures are captured.
+async function checkHomestead(): Promise<CanaryCheck> {
+  const name = 'Homestead 13417 SW 260 Ln';
+  try {
+    const r = await miamiDadeAdapter.run({
+      address: '13417 SW 260 Ln, Homestead FL',
+      zip: null,
+      lat: 25.52,
+      lng: -80.45,
+      typedAddress: '13417 SW 260 Ln, Homestead FL',
+    });
+    const folio = (r.propertyBasics.folio ?? '').replace(/\D+/g, '');
+    if (folio !== '3069260250070') return { name, ok: false, detail: `folio=${r.propertyBasics.folio ?? 'null'}` };
+    if (r.permits.length < 6) return { name, ok: false, detail: `permits=${r.permits.length}` };
+    if (!r.codeCasesOpen.some((c) => c.caseNumber === '20260245865')) {
+      return { name, ok: false, detail: 'open code case 20260245865 missing' };
+    }
+    return { name, ok: true, detail: `folio=${r.propertyBasics.prettyFolio} permits=${r.permits.length}` };
+  } catch (e: any) {
+    return { name, ok: false, detail: 'threw: ' + String(e?.message ?? e).slice(0, 140) };
+  }
+}
+
+async function checkDuckKey(): Promise<CanaryCheck> {
+  const name = 'Duck Key 161 S Indies Dr';
+  try {
+    const r = await monroeAdapter.run({
+      address: '161 S Indies Dr, Duck Key FL',
+      zip: null,
+      lat: 24.7682,
+      lng: -80.9132,
+      typedAddress: '161 S Indies Dr, Duck Key FL',
+    });
+    if (r.propertyBasics.folio !== '00380030-000000') {
+      return { name, ok: false, detail: `folio=${r.propertyBasics.folio ?? 'null'}` };
+    }
+    if (!r.permits.some((p) => p.permitNumber === 'ENV-2025-0066')) {
+      return { name, ok: false, detail: 'permit ENV-2025-0066 missing' };
+    }
+    return { name, ok: true, detail: `folio=${r.propertyBasics.folio} permits=${r.permits.length}` };
+  } catch (e: any) {
+    return { name, ok: false, detail: 'threw: ' + String(e?.message ?? e).slice(0, 140) };
+  }
+}
+
+async function checkCoconutCreek(): Promise<CanaryCheck> {
+  const name = 'Coconut Creek 1000 Coconut Creek Blvd';
+  try {
+    const dir = FL_COUNTY_DIRECTORY['broward'];
+    const adapter = buildStatewideAdapter(dir, []);
+    const r = await adapter.run({
+      address: '1000 Coconut Creek Blvd, Coconut Creek FL 33066',
+      zip: '33066',
+      lat: 26.24306,
+      lng: -80.17258,
+      typedAddress: '1000 Coconut Creek Blvd, Coconut Creek FL 33066',
+    });
+    const site = r.propertyBasics.siteAddress ?? '';
+    if (r.found && /3501\s+SW\s+Davie/i.test(site)) {
+      return { name, ok: false, detail: `matched wrong property ${site}` };
+    }
+    if (r.found && site && !addressesMatch('1000 Coconut Creek Blvd', site)) {
+      return { name, ok: false, detail: `matched ${site}` };
+    }
+    if (r.found) return { name, ok: true, detail: `matched ${site}` };
+    return { name, ok: true, detail: 'refused unconfirmed match' };
+  } catch (e: any) {
+    return { name, ok: false, detail: 'threw: ' + String(e?.message ?? e).slice(0, 140) };
+  }
+}
+
 export async function runCanary(): Promise<CanaryCheck[]> {
   return Promise.all([
     ...COUNTY_FIXTURES.map(checkCounty),
     checkMiamiDade(),
     checkFdorFolio(),
+    checkHomestead(),
+    checkDuckKey(),
+    checkCoconutCreek(),
   ]);
 }

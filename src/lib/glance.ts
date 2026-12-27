@@ -43,18 +43,21 @@ export function buildGlance(r: DiagnosticReport): GlanceItem[] {
 
   // Permits
   const n = r.permitHistory.totalSubjectPermits;
-  const noPermitOld = n === 0 && !!age && age > 15;
+  const permitsPulled = /miami-dade|monroe/i.test(r.county?.name ?? '');
+  const noPermitOld = n === 0 && !!age && age > 15 && permitsPulled;
   const permits: GlanceItem = {
     key: 'permits',
     label: 'Permits',
-    value: n === 0 ? 'None found' : `${n} on file`,
+    value: !permitsPulled && n === 0 ? 'Not checked' : n === 0 ? 'None found' : `${n} on file`,
     detail:
-      n === 0
+      !permitsPulled && n === 0
+        ? 'Permit records were not pulled for this county. Use the building department portal.'
+        : n === 0
         ? /miami-dade/i.test(r.county?.name ?? '')
           ? `${year ? `Built ${year}. ` : ''}None since 2020, none open or expired.`
           : year ? `Built ${year}. Nothing in county records.` : 'Nothing in county records.'
         : 'Listed in county records.',
-    tone: n === 0 ? (noPermitOld ? 'amber' : 'grey') : 'green',
+    tone: !permitsPulled && n === 0 ? 'grey' : n === 0 ? (noPermitOld ? 'amber' : 'grey') : 'green',
     info: {
       what: 'Permits the county has on record for this address.',
       buyer: noPermitOld
@@ -68,14 +71,28 @@ export function buildGlance(r: DiagnosticReport): GlanceItem[] {
     },
   };
 
-  // Roof and insurance
-  const roofRisk = r.insurance.band === 'old' || r.insurance.band === 'unknown';
+  // Roof and insurance. "aging" and "unknown" are not "No concern": the
+  // score already deducts for those bands, and the PDF used to contradict itself.
+  const roofBand = r.insurance.band;
+  const roofRisk = roofBand === 'old' || roofBand === 'aging' || roofBand === 'unknown' || roofBand === 'watch';
+  const roofValue =
+    roofBand === 'newer' ? 'No concern'
+    : roofBand === 'watch' ? 'Watch'
+    : roofBand === 'aging' ? 'Aging'
+    : roofBand === 'unknown' ? 'Unknown'
+    : 'Likely original';
+  const roofDetail =
+    roofBand === 'newer' ? 'Roof permit on record.'
+    : roofBand === 'unknown' ? 'Roof age could not be confirmed from the records.'
+    : r.insurance.roofPermitYear
+      ? `Most recent roof permit ${r.insurance.roofPermitYear}.`
+      : 'No recent roof permit. Insurers may balk.';
   const roof: GlanceItem = {
     key: 'roof',
     label: 'Roof and insurance',
-    value: roofRisk ? 'Likely original' : 'No concern',
-    detail: roofRisk ? 'No roof permit. Insurers may balk.' : 'Roof permit on record.',
-    tone: roofRisk ? 'red' : 'green',
+    value: roofValue,
+    detail: roofDetail,
+    tone: roofBand === 'newer' ? 'green' : roofBand === 'old' ? 'red' : 'amber',
     info: {
       what: 'Roof age estimated from permits. Florida insurers price and approve homes mostly by roof age.',
       buyer: roofRisk
