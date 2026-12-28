@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import './globals.css';
 import PrintExpand from './PrintExpand';
+import SiteFooter from './SiteFooter';
 
 export const metadata: Metadata = {
   title: 'Permit History & Unpermitted Improvement Check',
@@ -78,6 +79,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </a>
         </div>
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

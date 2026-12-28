@@ -84,6 +84,12 @@ export default function UnlockGate({
         </button>
       </form>
       {err && <p className="mt-2 text-sm !text-amber-200">{err}</p>}
+      <p className="mt-3 text-xs !text-white/70">
+        Email and optional phone are stored so we can send the report and follow up.{' '}
+        <a href="/privacy" className="underline !text-white">
+          Privacy Policy
+        </a>
+      </p>
     </section>
   );
 }
