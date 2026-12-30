@@ -17,6 +17,7 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 .prose-section p  { font-size: 15px; line-height: 1.65; color: #3a3a3a; margin-bottom: 10px; }
 .prose-section ul { margin-left: 1.1rem; list-style-type: disc; font-size: 15px; line-height: 1.65; color: #3a3a3a; }
 .prose-section li { margin-bottom: 6px; }
+.prose-section a { color: #1f3864; }
 .prose-section table { width:100%; border-collapse: collapse; font-size: 14px; }
 .prose-section th { text-align: left; padding: 8px 10px; background:#1f3864; color:#fff; }
 .prose-section td { padding: 8px 10px; border-bottom: 1px solid #eee; vertical-align: top; }

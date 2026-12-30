@@ -641,6 +641,12 @@ export default function HomePage() {
                 </div>
               </div>
             </details>
+            <p className="mt-2 text-[11px] text-ink-muted">
+              Photos you upload are processed with the check.{' '}
+              <a href="/privacy" className="font-semibold text-[#1f3864] hover:underline">
+                Privacy Policy
+              </a>
+            </p>
           </div>
 
           <div className="sm:col-span-5 flex items-center justify-between gap-3 pt-2">
@@ -814,12 +820,6 @@ export default function HomePage() {
         </div>
       )}
 
-      <footer className="mt-20 pt-8 border-t border-black/10 text-xs text-ink-muted">
-        <p>
-          Records-level triage only. Not legal advice, not a final compliance
-          determination. Always verify with the AHJ before acting.
-        </p>
-      </footer>
     </main>
   );
 }
